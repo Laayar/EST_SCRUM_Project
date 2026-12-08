@@ -1,0 +1,64 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+class Departement {
+    - nom : String
+}
+
+class Filiere {
+    - nom : String
+}
+
+class Module {
+    - code : String
+    - libelle : String
+}
+
+class ElementModule {
+    - code : String
+    - libelle : String
+}
+
+class Enseignant {
+    - nom : String
+    - prenom : String
+}
+
+class Etudiant {
+    - matricule : String
+    - nom : String
+    - prenom : String
+}
+
+class GroupeTD {
+    - numero : int
+}
+
+class GroupeTP {
+    - numero : int
+}
+
+class Absence {
+    - type : TypeAbsence
+}
+
+enum TypeAbsence {
+    JUSTIFIEE
+    NON_JUSTIFIEE
+}
+
+Departement "1" -- "0..*" Filiere
+Filiere "1" -- "0..*" Module
+Module "1" -- "1..*" ElementModule
+Departement "1" -- "0..*" Enseignant
+Departement "1" -- "0..*" Etudiant
+Enseignant "0..*" -- "0..*" ElementModule
+Etudiant "0..*" -- "0..*" GroupeTD
+Etudiant "0..*" -- "0..*" GroupeTP
+GroupeTD "0..*" -- "1" ElementModule
+GroupeTP "0..*" -- "1" ElementModule
+Absence "0..*" -- "1" Etudiant
+Absence "0..*" -- "1" ElementModule
+Absence --> TypeAbsence
+
+@enduml

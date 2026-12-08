@@ -1,0 +1,9 @@
+[project]
+name = "presence-absence"
+version = "1.0.0"
+description = "Application web de gestion des absences"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.uv]
+package = false

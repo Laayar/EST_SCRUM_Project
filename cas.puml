@@ -1,0 +1,66 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+
+actor "Administrateur" as Admin
+actor "Chef de département" as Chef
+actor "Enseignant" as Ens
+
+rectangle "Volet Administration" {
+    usecase "Gérer les départements" as UCDept
+    usecase "Créer / modifier / supprimer\nune filière" as UCFiliere
+    usecase "Gérer les modules" as UCModule
+    usecase "Gérer les éléments\nde module" as UCElement
+    usecase "Modifier / supprimer\ntoute entité créée" as UCGererEntite
+    usecase "Rattacher les modules\naux filières" as UCRattacherModule
+    usecase "Rattacher les éléments\naux modules" as UCRattacherElement
+    usecase "Gérer les enseignants" as UCEnseignant
+    usecase "Affecter un enseignant\nà un élément de module" as UCAffecter
+    usecase "Modifier / supprimer\nune affectation" as UCModifierAffectation
+    usecase "Importer les étudiants\net leurs inscriptions depuis Excel" as UCImport
+    usecase "Consulter les états d'absence\nde fin de semestre par étudiant,\nfilière, module ou élément" as UCEtatSemestre
+    usecase "Sauvegarder les états d'absence\nen fin d'année" as UCSauvegarde
+}
+
+rectangle "Volet Utilisation" {
+    usecase "Créer les groupes\nde TD et de TP" as UCGroupe
+    usecase "Générer les états mensuels\npar élément, module ou filière" as UCEtatMensuel
+    usecase "Saisir les absences\nd'une séance" as UCSaisirAbsence
+    usecase "Modifier le type\nd'une absence" as UCModifierAbsence
+    usecase "Supprimer une absence\nsaisie par erreur" as UCSupprimerAbsence
+}
+
+Admin -- UCDept
+Admin -- UCFiliere
+Admin -- UCModule
+Admin -- UCElement
+Admin -- UCGererEntite
+Admin -- UCRattacherModule
+Admin -- UCRattacherElement
+Admin -- UCEnseignant
+Admin -- UCAffecter
+Admin -- UCModifierAffectation
+Admin -- UCImport
+Admin -- UCEtatSemestre
+Admin -- UCSauvegarde
+
+Chef -- UCGroupe
+Chef -- UCEtatMensuel
+
+Ens -- UCSaisirAbsence
+Ens -- UCModifierAbsence
+Ens -- UCSupprimerAbsence
+
+note right of UCImport
+  Les inscriptions sont rattachées à une filière
+  du département concerné.
+end note
+note bottom of UCEtatMensuel
+  Les seuils appliqués sont ceux définis
+  par le règlement.
+end note
+@enduml

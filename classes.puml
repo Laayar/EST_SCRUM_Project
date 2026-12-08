@@ -1,0 +1,111 @@
+@startuml
+skinparam classAttributeIconSize 0
+hide methods
+
+class Departement {
+    nom: String
+}
+
+class Filiere {
+    nom: String
+}
+
+class Module {
+    nom: String
+    semestre: Integer
+}
+
+class ElementModule {
+    nom: String
+}
+
+class Enseignant {
+    nom: String
+    prenom: String
+    email: String
+}
+
+class Etudiant {
+    numeroEtudiant: String
+    nom: String
+    prenom: String
+}
+
+class Inscription {
+    anneeUniversitaire: String
+}
+
+class Groupe {
+    nom: String
+    type: TypeGroupe
+    anneeUniversitaire: String
+}
+
+class AppartenanceGroupe
+
+class AffectationEnseignant
+
+class Seance {
+    dateHeure: DateTime
+    dureeMinutes: Integer
+}
+
+class Absence {
+    type: TypeAbsence
+    dateSaisie: DateTime
+}
+
+class ReglementAbsence {
+    seuil: Decimal
+    unite: UniteSeuil
+}
+
+enum TypeGroupe {
+    TD
+    TP
+}
+
+enum TypeAbsence {
+    JUSTIFIEE
+    NON_JUSTIFIEE
+}
+
+enum UniteSeuil {
+    HEURES
+    SEANCES
+}
+
+Departement "1" -- "0..*" Filiere : comprend
+Departement "1" -- "0..*" Enseignant : rattache
+Departement "1" -- "0..*" ReglementAbsence : applique
+Filiere "0..*" -- "0..*" Module : propose
+Module "1" -- "1..*" ElementModule : comprend
+Etudiant "1" -- "0..*" Inscription
+Filiere "1" -- "0..*" Inscription : accueille
+Filiere "1" -- "0..*" Groupe : organise
+Inscription "1" -- "0..*" AppartenanceGroupe
+Groupe "1" -- "0..*" AppartenanceGroupe
+Enseignant "1" -- "0..*" AffectationEnseignant
+ElementModule "1" -- "0..*" AffectationEnseignant
+Enseignant "1" -- "0..*" Seance : anime
+ElementModule "1" -- "0..*" Seance : concerne
+Groupe "1" -- "0..*" Seance : vise
+Seance "1" -- "0..*" Absence : enregistre
+Inscription "1" -- "0..*" Absence : concerne
+
+note bottom of AppartenanceGroupe
+  Une inscription peut appartenir à un groupe TD
+  et à un groupe TP pour l'année universitaire.
+end note
+
+note bottom of Absence
+  Une absence est unique pour un étudiant inscrit
+  et une séance. Seuls les étudiants du groupe
+  concerné peuvent être marqués absents.
+end note
+
+note right of ReglementAbsence
+  Les seuils du règlement sont utilisés
+  pour calculer les états mensuels.
+end note
+@enduml
