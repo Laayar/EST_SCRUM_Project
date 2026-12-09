@@ -74,6 +74,32 @@ class DatabaseTests(unittest.TestCase):
 
         self.assertEqual(self.database.get_state()["revision"], 1)
 
+    def test_group_rejects_students_from_another_department_or_year(self):
+        base_state = {
+            "departments": [{"id": "d1", "name": "Sciences"}, {"id": "d2", "name": "Économie"}],
+            "programs": [
+                {"id": "p1", "name": "Informatique", "departmentId": "d1"},
+                {"id": "p2", "name": "Gestion", "departmentId": "d2"},
+            ],
+            "modules": [], "elements": [],
+            "teachers": [],
+            "students": [
+                {"id": "s1", "matricule": "E1", "firstName": "Amine", "lastName": "Test", "programId": "p1", "year": "2026-2027"},
+                {"id": "s2", "matricule": "E2", "firstName": "Sara", "lastName": "Test", "programId": "p2", "year": "2026-2027"},
+            ],
+            "groups": [{"id": "g1", "name": "TD 1", "type": "TD", "programId": "p1", "year": "2026-2027", "studentIds": ["s1", "s2"]}],
+            "assignments": [], "sessions": [], "absences": [], "regulations": [],
+        }
+
+        with self.assertRaisesRegex(APIError, "département|filière"):
+            self.database.replace_state(base_state, 0)
+
+        base_state["groups"][0]["studentIds"] = ["s1"]
+        base_state["students"][0]["year"] = "2025-2026"
+        base_state["groups"][0]["year"] = "2026-2027"
+        with self.assertRaisesRegex(APIError, "même année universitaire"):
+            self.database.replace_state(base_state, 0)
+
     def test_absence_must_belong_to_student_in_session_group(self):
         state = {
             "departments": [{"id": "d1", "name": "Sciences"}],

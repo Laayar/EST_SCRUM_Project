@@ -50,6 +50,7 @@ L'application est ensuite disponible sur `http://localhost:8000`. Le volume `pre
 - Créer des groupes TD et TP, puis des séances et saisir/modifier les absences de chaque groupe.
 - Consulter les rapports mensuels, semestriels ou annuels par filière, module ou élément ; configurer les seuils dans « Règlements ».
 - Télécharger un état CSV ou une sauvegarde JSON depuis l'icône de téléchargement dans la barre supérieure.
+- Créer les groupes TD/TP par département : filtrer les filières du département, vérifier les matricules et l'année universitaire des étudiants.
 
 ## Import des étudiants
 

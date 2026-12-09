@@ -351,9 +351,18 @@ function groupsForStudent(studentId) {
 }
 
 function renderGroups() {
-  const rows = data.groups.map(item => `<tr><td><span class="cell-primary">${esc(item.name)}</span></td><td><span class="badge ${item.type === "TD" ? "badge-blue" : "badge-green"}">${esc(item.type)}</span></td><td>${esc(label("programs", item.programId))}</td><td>${esc(item.year)}</td><td>${item.studentIds.length} étudiant${item.studentIds.length > 1 ? "s" : ""}</td><td class="actions-cell"><button class="button-icon" data-edit="${item.id}">Modifier</button><button class="button-icon" data-delete="${item.id}">Supprimer</button></td></tr>`);
-  pageContent.innerHTML = `${pageHeading("Groupes TD / TP", "Répartissez les étudiants de chaque filière dans leurs groupes de travaux dirigés et pratiques.", `<button class="button button-primary" data-add-group>＋ Créer un groupe</button>`)}<div class="callout">Un étudiant peut appartenir à un groupe TD et à un groupe TP pour son année universitaire.</div><div class="toolbar"><label class="search-box"><span class="search-symbol">⌕</span><input id="table-search" placeholder="Rechercher un groupe..." aria-label="Rechercher"></label></div><div class="table-card" id="group-table">${renderRawTable(["GROUPE", "TYPE", "FILIÈRE", "ANNÉE", "EFFECTIF", "ACTIONS"], rows, "Aucun groupe enregistré.")}</div>`;
+  const rows = data.groups.map(item => {
+    const program = byId("programs", item.programId);
+    return `<tr data-department="${esc(program?.departmentId || "")}"><td><span class="cell-primary">${esc(item.name)}</span></td><td><span class="badge ${item.type === "TD" ? "badge-blue" : "badge-green"}">${esc(item.type)}</span></td><td><span class="cell-primary">${esc(label("programs", item.programId))}</span><span class="cell-secondary">${esc(label("departments", program?.departmentId))}</span></td><td>${esc(item.year)}</td><td>${item.studentIds.length} étudiant${item.studentIds.length > 1 ? "s" : ""}</td><td class="actions-cell"><button class="button-icon" data-edit="${item.id}">Modifier</button><button class="button-icon" data-delete="${item.id}">Supprimer</button></td></tr>`;
+  });
+  pageContent.innerHTML = `${pageHeading("Groupes TD / TP", "Le chef de département crée les groupes TD/TP de ses filières et affecte les étudiants inscrits.", `<button class="button button-primary" data-add-group>＋ Créer un groupe</button>`)}<div class="callout">Un étudiant peut appartenir à un groupe TD et à un groupe TP pour la même année universitaire. Les groupes sont limités aux filières du département sélectionné.</div><div class="toolbar"><label class="search-box"><span class="search-symbol">⌕</span><input id="table-search" placeholder="Rechercher un groupe..." aria-label="Rechercher"></label><select class="filter-select" id="group-department-filter"><option value="">Tous les départements</option>${data.departments.map(department => `<option value="${esc(department.id)}">${esc(department.name)}</option>`).join("")}</select></div><div class="table-card" id="group-table">${renderRawTable(["GROUPE", "TYPE", "FILIÈRE / DÉPARTEMENT", "ANNÉE", "EFFECTIF", "ACTIONS"], rows, "Aucun groupe enregistré.")}</div>`;
   pageContent.querySelector("[data-add-group]").addEventListener("click", () => openEntityDialog("groups"));
+  pageContent.querySelector("#group-department-filter").addEventListener("change", event => {
+    const departmentId = event.target.value;
+    pageContent.querySelectorAll("#group-table tbody tr").forEach(row => {
+      row.hidden = Boolean(departmentId) && row.dataset.department !== departmentId;
+    });
+  });
   setupSearch();
   setupEntityActions("groups");
 }
@@ -491,7 +500,7 @@ const entitySchemas = {
   elements: { title: "Élément de module", prefix: "e", fields: [{ key: "name", label: "Intitulé de l'élément", required: true }, { key: "moduleId", label: "Module", type: "select", collection: "modules", required: true }] },
   teachers: { title: "Enseignant", prefix: "t", fields: [{ key: "firstName", label: "Prénom", required: true }, { key: "lastName", label: "Nom", required: true }, { key: "email", label: "Adresse e-mail", type: "email" }, { key: "departmentId", label: "Département", type: "select", collection: "departments", required: true }] },
   students: { title: "Étudiant", prefix: "s", fields: [{ key: "matricule", label: "Matricule", required: true }, { key: "firstName", label: "Prénom", required: true }, { key: "lastName", label: "Nom", required: true }, { key: "programId", label: "Filière", type: "select", collection: "programs", required: true }, { key: "year", label: "Année universitaire", placeholder: "AAAA-AAAA", required: true }] },
-  groups: { title: "Groupe", prefix: "g", fields: [{ key: "name", label: "Nom du groupe", required: true }, { key: "type", label: "Type", type: "select", options: [["TD", "Groupe TD"], ["TP", "Groupe TP"]], required: true }, { key: "programId", label: "Filière", type: "select", collection: "programs", required: true }, { key: "year", label: "Année universitaire", placeholder: "AAAA-AAAA", required: true }, { key: "studentIdsText", label: "Matricules des étudiants (séparés par des virgules)", type: "textarea", full: true, placeholder: "E2024001, E2024002" }] },
+  groups: { title: "Groupe", prefix: "g", fields: [{ key: "departmentId", label: "Département du chef", type: "select", collection: "departments", required: true }, { key: "name", label: "Nom du groupe", required: true }, { key: "type", label: "Type", type: "select", options: [["TD", "Groupe TD"], ["TP", "Groupe TP"]], required: true }, { key: "programId", label: "Filière", type: "select", collection: "programs", required: true }, { key: "year", label: "Année universitaire", placeholder: "AAAA-AAAA", required: true }, { key: "studentIdsText", label: "Matricules des étudiants (séparés par des virgules)", type: "textarea", full: true, placeholder: "E2024001, E2024002" }] },
   assignments: { title: "Affectation d'un enseignant", prefix: "a", fields: [{ key: "teacherId", label: "Enseignant", type: "select", collection: "teachers", display: item => fullName(item), required: true }, { key: "elementId", label: "Élément de module", type: "select", collection: "elements", required: true }] },
   sessions: { title: "Séance", prefix: "se", fields: [{ key: "date", label: "Date", type: "date", required: true }, { key: "startTime", label: "Heure de début", type: "time", required: true }, { key: "duration", label: "Durée (minutes)", type: "number", min: 1, required: true }, { key: "elementId", label: "Élément de module", type: "select", collection: "elements", required: true }, { key: "groupId", label: "Groupe concerné", type: "select", collection: "groups", required: true }, { key: "teacherId", label: "Enseignant", type: "select", collection: "teachers", display: item => fullName(item), required: true }] },
   absences: { title: "Absence", prefix: "ab", fields: [{ key: "type", label: "Type d'absence", type: "select", options: [["JUSTIFIEE", "Justifiée"], ["NON_JUSTIFIEE", "Non justifiée"]], required: true }] },
@@ -517,6 +526,7 @@ function renderField(field, value = "") {
 
 function getEntityValue(collection, record, field) {
   if (field.key === "studentIdsText") return (record.studentIds || []).map(id => byId("students", id)?.matricule).filter(Boolean).join(", ");
+  if (collection === "groups" && field.key === "departmentId") return byId("programs", record.programId)?.departmentId || "";
   if (record[field.key] !== undefined) return record[field.key];
   if (field.key === "year") return currentAcademicYear();
   if (collection === "sessions" && field.key === "date") return new Date().toISOString().slice(0, 10);
@@ -531,6 +541,22 @@ function openEntityDialog(collection, recordId = null, defaults = {}) {
   document.getElementById("dialog-eyebrow").textContent = "GESTION DES DONNÉES";
   document.getElementById("dialog-title").textContent = `${recordId ? "Modifier" : "Ajouter"} ${schema.title.toLocaleLowerCase("fr")}`;
   document.getElementById("dialog-fields").innerHTML = schema.fields.map(field => renderField(field, getEntityValue(collection, record || {}, field))).join("");
+  if (collection === "groups") {
+    const departmentSelect = document.getElementById("field-departmentId");
+    const programSelect = document.getElementById("field-programId");
+    const studentsField = document.getElementById("field-studentIdsText");
+    const filterPrograms = () => {
+      const departmentId = departmentSelect.value;
+      const selectedProgramId = programSelect.value;
+      programSelect.innerHTML = `<option value="">Sélectionner...</option>${data.programs.filter(program => program.departmentId === departmentId).map(program => `<option value="${esc(program.id)}" ${program.id === selectedProgramId ? "selected" : ""}>${esc(program.name)}</option>`).join("")}`;
+    };
+    filterPrograms();
+    departmentSelect.addEventListener("change", () => {
+      programSelect.value = "";
+      filterPrograms();
+      if (studentsField) studentsField.value = "";
+    });
+  }
   document.getElementById("save-button").textContent = recordId ? "Enregistrer les modifications" : "Enregistrer";
   dialog.showModal();
 }
@@ -569,6 +595,9 @@ form.addEventListener("submit", event => {
   }
   const error = validateEntity(collection, values, recordId);
   if (error) { showToast(error); return; }
+  if (collection === "groups") {
+    delete values.departmentId;
+  }
   if (collection === "absences") {
     const absence = byId("absences", recordId);
     if (absence) absence.type = values.type;
@@ -599,8 +628,14 @@ function validateEntity(collection, values, recordId) {
   if (collection === "modules" && duplicate("code")) return "Ce code de module existe déjà.";
   if (collection === "assignments" && data.assignments.some(item => item.id !== recordId && item.teacherId === values.teacherId && item.elementId === values.elementId)) return "Cet enseignant est déjà affecté à cet élément.";
   if (collection === "groups") {
+    if (!/^(\d{4})[-/](\d{4})$/.test(values.year)) return "L'année universitaire doit avoir le format AAAA-AAAA.";
+    const academicParts = values.year.match(/^(\d{4})[-/](\d{4})$/);
+    if (academicParts && Number(academicParts[2]) !== Number(academicParts[1]) + 1) return "La seconde année doit suivre immédiatement la première.";
+    const program = byId("programs", values.programId);
+    if (!program || program.departmentId !== values.departmentId) return "La filière doit appartenir au département du chef.";
     if (values.studentIds.length === 0) return "Ajoutez au moins un étudiant au groupe.";
     if (values.studentIds.some(studentId => byId("students", studentId)?.programId !== values.programId)) return "Tous les étudiants doivent être inscrits dans la filière choisie.";
+    if (values.studentIds.some(studentId => byId("students", studentId)?.year !== values.year.replace("/", "-"))) return "Tous les étudiants doivent être inscrits à la même année universitaire.";
     const conflicts = values.studentIds.filter(studentId => data.groups.some(group => group.id !== recordId && group.type === values.type && group.year === values.year && group.studentIds.includes(studentId)));
     if (conflicts.length) return "Un étudiant ne peut appartenir qu'à un seul groupe de ce type pour la même année.";
   }

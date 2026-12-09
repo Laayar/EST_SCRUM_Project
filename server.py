@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -202,6 +203,7 @@ class Database:
                 raise APIError(400, f"Chaque élément de « {collection} » doit être un objet.")
             normalized[collection] = items
 
+        departments = {item.get("id"): item for item in normalized["departments"]}
         programs = {item.get("id"): item for item in normalized["programs"]}
         modules = {item.get("id"): item for item in normalized["modules"]}
         elements = {item.get("id"): item for item in normalized["elements"]}
@@ -211,16 +213,30 @@ class Database:
         memberships: set[tuple[str, str]] = set()
         group_types: set[tuple[str, str, str]] = set()
         for group in normalized["groups"]:
+            group_type = group.get("type")
+            if group_type not in ("TD", "TP"):
+                raise APIError(400, "Le type d'un groupe doit être TD ou TP.")
+            group_year = group.get("year")
+            if not isinstance(group_year, str):
+                raise APIError(400, "L'année universitaire du groupe est invalide.")
+            year_match = re.fullmatch(r"(\d{4})-(\d{4})", group_year)
+            if not year_match or int(year_match.group(2)) != int(year_match.group(1)) + 1:
+                raise APIError(400, "L'année universitaire du groupe doit avoir le format AAAA-AAAA.")
             student_ids = group.get("studentIds")
             if not isinstance(student_ids, list) or not all(isinstance(value, str) for value in student_ids):
                 raise APIError(400, "Chaque groupe doit contenir une liste studentIds valide.")
             if len(student_ids) != len(set(student_ids)):
                 raise APIError(400, "Un étudiant ne peut apparaître qu'une fois dans un groupe.")
             group_program = group.get("programId")
+            program = programs.get(group_program)
+            if not program or not departments.get(program.get("departmentId")):
+                raise APIError(400, "La filière du groupe doit appartenir à un département existant.")
             for student_id in student_ids:
                 student = students.get(student_id)
                 if student and student.get("programId") != group_program:
                     raise APIError(400, "Les étudiants d'un groupe doivent appartenir à sa filière.")
+                if student and student.get("year") != group_year:
+                    raise APIError(400, "Tous les étudiants d'un groupe doivent appartenir à la même année universitaire.")
                 memberships.add((group.get("id"), student_id))
             for student_id in student_ids:
                 key = (student_id, group.get("type"), group.get("year"))
