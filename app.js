@@ -338,7 +338,7 @@ function renderTeachers() {
 
 function renderStudents() {
   const rows = data.students.map(item => `<tr><td><span class="cell-primary">${esc(item.matricule)}</span></td><td><span class="cell-primary">${esc(fullName(item))}</span></td><td>${esc(label("programs", item.programId))}</td><td>${esc(label("departments", departmentForProgram(item.programId)))}</td><td>${esc(item.year)}</td><td>${item.groupIds?.map(id => esc(label("groups", id))).join(", ") || groupsForStudent(item.id).map(g => esc(g.name)).join(", ") || "—"}</td><td class="actions-cell"><button class="button-icon" data-edit="${item.id}">Modifier</button><button class="button-icon" data-delete="${item.id}">Supprimer</button></td></tr>`);
-  pageContent.innerHTML = `${pageHeading("Étudiants", "Consultez les inscriptions et importez une nouvelle liste depuis un fichier.", `<button class="button button-quiet" id="download-template">↓ Modèle CSV</button><button class="button button-primary" id="import-students">↑ Importer un fichier</button>`)}<div class="toolbar"><label class="search-box"><span class="search-symbol">⌕</span><input id="table-search" placeholder="Rechercher un étudiant, matricule ou filière..." aria-label="Rechercher"></label><span class="badge badge-blue">${data.students.length} étudiants</span></div><div class="table-card" id="student-table">${renderRawTable(["MATRICULE", "ÉTUDIANT", "FILIÈRE", "DÉPARTEMENT", "ANNÉE", "GROUPES", "ACTIONS"], rows, "Aucun étudiant inscrit.")}</div><input id="import-file" type="file" accept=".csv,.xlsx,.xls" hidden>`;
+  pageContent.innerHTML = `${pageHeading("Étudiants", "Le département de chaque étudiant est rattaché à sa filière. Importez une liste CSV ou Excel en vérifiant les données.", `<button class="button button-quiet" id="download-template">↓ Modèle CSV</button><button class="button button-primary" id="import-students">↑ Importer un fichier</button>`)}<div class="toolbar"><label class="search-box"><span class="search-symbol">⌕</span><input id="table-search" placeholder="Rechercher un étudiant, matricule ou filière..." aria-label="Rechercher"></label><span class="badge badge-blue">${data.students.length} étudiants</span></div><div class="callout">Colonnes : matricule, nom, prénom, filière, département (facultatif) et année universitaire. Si le département est indiqué, il doit être celui de la filière.</div><div class="import-feedback callout" id="import-feedback" role="status" aria-live="polite" hidden></div><div class="table-card" id="student-table">${renderRawTable(["MATRICULE", "ÉTUDIANT", "FILIÈRE", "DÉPARTEMENT", "ANNÉE", "GROUPES", "ACTIONS"], rows, "Aucun étudiant inscrit.")}</div><input id="import-file" type="file" accept=".csv,.xlsx,.xls" hidden>`;
   pageContent.querySelector("#import-students").addEventListener("click", () => pageContent.querySelector("#import-file").click());
   pageContent.querySelector("#import-file").addEventListener("change", handleImportFile);
   pageContent.querySelector("#download-template").addEventListener("click", downloadImportTemplate);
@@ -748,6 +748,7 @@ async function handleImportFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
+    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) throw new Error("Format non pris en charge. Sélectionnez un fichier CSV ou Excel.");
     let rows;
     if (/\.(xlsx|xls)$/i.test(file.name)) {
       if (!window.XLSX) {
@@ -758,16 +759,26 @@ async function handleImportFile(event) {
         }
       }
       const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array" });
-      rows = window.XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: "" });
+      if (!workbook.SheetNames.length) throw new Error("Le classeur Excel ne contient aucune feuille.");
+      rows = window.XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: "", raw: false, blankrows: false });
     } else {
       rows = parseCsv(await file.text());
     }
     const result = importStudentRows(rows);
-    if (!result.imported) throw new Error(result.message || "Aucun étudiant valide à importer.");
-    if (persist()) {
-      showToast(`${result.imported} étudiant${result.imported > 1 ? "s" : ""} importé${result.imported > 1 ? "s" : ""}${result.skipped ? ` · ${result.skipped} ignoré${result.skipped > 1 ? "s" : ""}` : ""}.`);
-      renderPage();
+    if (!result.imported) {
+      showImportFeedback(result);
+      return;
     }
+    data.students.push(...result.students);
+    if (!persist()) {
+      const importedIds = new Set(result.students.map(student => student.id));
+      data.students = data.students.filter(student => !importedIds.has(student.id));
+      renderPage();
+      return;
+    }
+    renderPage();
+    showImportFeedback(result);
+    showToast(`${result.imported} étudiant${result.imported > 1 ? "s" : ""} importé${result.imported > 1 ? "s" : ""}${result.skipped ? ` · ${result.skipped} ignoré${result.skipped > 1 ? "s" : ""}` : ""}.`);
   } catch (error) {
     showToast(error.message || "Le fichier n'a pas pu être importé.");
   } finally {
@@ -811,7 +822,7 @@ function normalizeHeader(value) {
 }
 
 function normalizedRow(row) {
-  return Object.fromEntries(Object.entries(row).map(([key, value]) => [normalizeHeader(key), String(value).trim()]));
+  return Object.fromEntries(Object.entries(row).map(([key, value]) => [normalizeHeader(key), value == null ? "" : String(value).trim()]));
 }
 
 function findField(row, names) {
@@ -819,10 +830,23 @@ function findField(row, names) {
   return "";
 }
 
+function normalizeImportValue(value) {
+  return String(value ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLocaleLowerCase("fr");
+}
+
 function importStudentRows(rows) {
-  let imported = 0, skipped = 0;
+  const students = [];
   const errors = [];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { students, imported: 0, skipped: 0, errors: ["aucune ligne de données trouvée"], errorCount: 1 };
+  }
+  const matricules = new Set(data.students.map(student => normalizeImportValue(student.matricule)));
   rows.forEach((source, index) => {
+    const line = index + 2;
+    if (!source || typeof source !== "object" || Array.isArray(source)) {
+      errors.push(`ligne ${line} : format de ligne invalide`);
+      return;
+    }
     const row = normalizedRow(source);
     const matricule = findField(row, ["matricule", "numeroetudiant", "numero", "codeetudiant"]);
     const lastName = findField(row, ["nom", "lastname"]);
@@ -830,19 +854,64 @@ function importStudentRows(rows) {
     const programName = findField(row, ["filiere", "formation"]);
     const departmentName = findField(row, ["departement", "department"]);
     const year = findField(row, ["anneeuniversitaire", "annee", "year"]) || currentAcademicYear();
-    const program = data.programs.find(item => item.name.toLocaleLowerCase("fr") === programName.toLocaleLowerCase("fr"));
-    const department = data.departments.find(item => item.name.toLocaleLowerCase("fr") === departmentName.toLocaleLowerCase("fr"));
-    const owningDepartmentId = program ? departmentForProgram(program.id) : "";
-    if (!matricule || !lastName || !firstName || !program || (departmentName && (!department || department.id !== owningDepartmentId)) || (departmentName && !department)) {
-      skipped++;
-      if (errors.length < 3) errors.push(`ligne ${index + 2}`);
+    const rowErrors = [];
+    if (!matricule) rowErrors.push("matricule manquant");
+    if (!lastName) rowErrors.push("nom manquant");
+    if (!firstName) rowErrors.push("prénom manquant");
+    if (!programName) rowErrors.push("filière manquante");
+
+    const academicYear = /^(\d{4})[-/](\d{4})$/.exec(year);
+    if (!academicYear || Number(academicYear[2]) !== Number(academicYear[1]) + 1) {
+      rowErrors.push("année universitaire invalide (format attendu : AAAA-AAAA)");
+    }
+
+    let program;
+    const matchingPrograms = data.programs.filter(item => normalizeImportValue(item.name) === normalizeImportValue(programName));
+    if (matchingPrograms.length === 0 && programName) {
+      rowErrors.push("filière inconnue");
+    } else if (departmentName) {
+      const department = data.departments.find(item => normalizeImportValue(item.name) === normalizeImportValue(departmentName));
+      if (!department) {
+        rowErrors.push("département inconnu");
+      } else {
+        program = matchingPrograms.find(item => item.departmentId === department.id);
+        if (!program && matchingPrograms.length) rowErrors.push("le département ne correspond pas à la filière");
+      }
+    } else if (matchingPrograms.length === 1) {
+      program = matchingPrograms[0];
+    } else if (matchingPrograms.length > 1) {
+      rowErrors.push("plusieurs filières portent ce nom : indiquez le département");
+    }
+
+    const matriculeKey = normalizeImportValue(matricule);
+    if (matricule && matricules.has(matriculeKey)) rowErrors.push("matricule déjà utilisé");
+    if (rowErrors.length) {
+      errors.push(`ligne ${line} : ${rowErrors.join(", ")}`);
       return;
     }
-    if (data.students.some(student => student.matricule.toLocaleLowerCase("fr") === matricule.toLocaleLowerCase("fr"))) { skipped++; return; }
-    data.students.push({ id: uid("s"), matricule, firstName, lastName, programId: program.id, year });
-    imported++;
+
+    matricules.add(matriculeKey);
+    students.push({
+      id: uid("s"),
+      matricule,
+      firstName,
+      lastName,
+      programId: program.id,
+      year: year.replace("/", "-")
+    });
   });
-  return { imported, skipped, message: errors.length ? `Lignes ignorées : ${errors.join(", ")}. Vérifiez matricule, nom, prénom et filière.` : "" };
+  return { students, imported: students.length, skipped: errors.length, errors, errorCount: errors.length };
+}
+
+function showImportFeedback(result) {
+  const feedback = pageContent.querySelector("#import-feedback");
+  if (!feedback) return;
+  const summary = result.imported
+    ? `${result.imported} étudiant${result.imported === 1 ? "" : "s"} importé${result.imported === 1 ? "" : "s"}.`
+    : "Aucun étudiant valide à importer.";
+  const shownErrors = result.errors.slice(0, 10);
+  feedback.hidden = false;
+  feedback.innerHTML = `<strong>${esc(summary)}</strong>${result.skipped ? `<p>${result.skipped} ligne${result.skipped === 1 ? "" : "s"} ignorée${result.skipped === 1 ? "" : "s"} :</p>` : ""}${shownErrors.length ? `<ul>${shownErrors.map(error => `<li>${esc(error)}</li>`).join("")}</ul>` : ""}${result.errorCount > shownErrors.length ? `<p>… et ${result.errorCount - shownErrors.length} autre${result.errorCount - shownErrors.length === 1 ? "" : "s"} erreur${result.errorCount - shownErrors.length === 1 ? "" : "s"}.</p>` : ""}<p>Le département est déterminé par la filière de chaque étudiant.</p>`;
 }
 
 function exportReport() {

@@ -131,6 +131,9 @@ h1 { margin-bottom: 7px; font: 700 27px "Manrope",sans-serif; letter-spacing: -.
 .report-chip { padding: 11px 15px; background: #fff; border: 1px solid var(--line); border-radius: 8px; color: #8490a1; font-size: 10px; }
 .report-chip strong { display: block; color: #354158; font: 700 17px "Manrope",sans-serif; margin-top: 4px; }
 .callout { padding: 12px 14px; background: #fff8ed; border: 1px solid #faecd7; color: #9a7547; border-radius: 8px; font-size: 10px; margin-bottom: 13px; }
+.import-feedback[hidden] { display: none; }
+.import-feedback ul { margin: 7px 0; padding-left: 19px; line-height: 1.6; }
+.import-feedback p { margin: 7px 0 0; }
 .dialog-dialog { border: 0; }
 .edit-dialog { border: 0; border-radius: 13px; width: min(540px,calc(100% - 30px)); max-height: 88vh; padding: 0; box-shadow: 0 25px 90px #1e29443b; }
 .edit-dialog::backdrop { background: #19243c72; backdrop-filter: blur(2px); }

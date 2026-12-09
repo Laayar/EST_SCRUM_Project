@@ -53,7 +53,7 @@ L'application est ensuite disponible sur `http://localhost:8000`. Le volume `pre
 
 ## Import des étudiants
 
-Le modèle CSV se télécharge depuis la page « Étudiants ». Les colonnes attendues sont `matricule`, `nom`, `prenom`, `filiere`, `departement` et `annee_universitaire`. Le nom de la filière doit correspondre à une filière déjà créée. Le département, s'il est fourni, doit correspondre au département de cette filière. Les doublons et les lignes invalides sont ignorés.
+Le modèle CSV se télécharge depuis la page « Étudiants ». Les colonnes attendues sont `matricule`, `nom`, `prenom`, `filiere`, `departement` et `annee_universitaire`. La filière doit exister. Le département peut être omis : il est alors déterminé par la filière. S'il est fourni, il doit correspondre au département de cette filière. L'année doit être au format `AAAA-AAAA`. Les doublons et lignes invalides sont ignorés ; le compte rendu liste les lignes rejetées et leurs erreurs. Les accents et la casse ne sont pas pris en compte pour rapprocher les noms des filières et départements.
 
 La lecture des fichiers Excel charge SheetJS depuis jsDelivr au moment de l'import ; une connexion Internet est donc nécessaire pour ce format. Sans connexion, enregistrer le classeur au format CSV.
 
