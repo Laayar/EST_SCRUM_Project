@@ -338,7 +338,7 @@ function renderTeachers() {
 
 function renderStudents() {
   const rows = data.students.map(item => `<tr><td><span class="cell-primary">${esc(item.matricule)}</span></td><td><span class="cell-primary">${esc(fullName(item))}</span></td><td>${esc(label("programs", item.programId))}</td><td>${esc(label("departments", departmentForProgram(item.programId)))}</td><td>${esc(item.year)}</td><td>${item.groupIds?.map(id => esc(label("groups", id))).join(", ") || groupsForStudent(item.id).map(g => esc(g.name)).join(", ") || "—"}</td><td class="actions-cell"><button class="button-icon" data-edit="${item.id}">Modifier</button><button class="button-icon" data-delete="${item.id}">Supprimer</button></td></tr>`);
-  pageContent.innerHTML = `${pageHeading("Étudiants", "Le département de chaque étudiant est rattaché à sa filière. Importez une liste CSV ou Excel en vérifiant les données.", `<button class="button button-quiet" id="download-template">↓ Modèle CSV</button><button class="button button-primary" id="import-students">↑ Importer un fichier</button>`)}<div class="toolbar"><label class="search-box"><span class="search-symbol">⌕</span><input id="table-search" placeholder="Rechercher un étudiant, matricule ou filière..." aria-label="Rechercher"></label><span class="badge badge-blue">${data.students.length} étudiants</span></div><div class="callout">Colonnes : matricule, nom, prénom, filière, département (facultatif) et année universitaire. Si le département est indiqué, il doit être celui de la filière.</div><div class="import-feedback callout" id="import-feedback" role="status" aria-live="polite" hidden></div><div class="table-card" id="student-table">${renderRawTable(["MATRICULE", "ÉTUDIANT", "FILIÈRE", "DÉPARTEMENT", "ANNÉE", "GROUPES", "ACTIONS"], rows, "Aucun étudiant inscrit.")}</div><input id="import-file" type="file" accept=".csv,.xlsx,.xls" hidden>`;
+  pageContent.innerHTML = `${pageHeading("Étudiants", "Le département de chaque étudiant est rattaché à sa filière. Importez une liste CSV ou Excel en vérifiant les données.", `<button class="button button-quiet" id="download-template">↓ Modèle CSV</button><button class="button button-primary" id="import-students">↑ Importer un fichier</button>`)}<div class="toolbar"><label class="search-box"><span class="search-symbol">⌕</span><input id="table-search" placeholder="Rechercher un étudiant, matricule ou filière..." aria-label="Rechercher"></label><span class="badge badge-blue">${data.students.length} étudiants</span></div><div class="callout"><strong>Colonnes obligatoires :</strong> matricule, nom, prénom, filière. <strong>Facultatives :</strong> département et année universitaire (AAAA-AAAA). Le département doit correspondre à la filière.</div><div class="import-feedback callout" id="import-feedback" role="status" aria-live="polite" hidden></div><div class="table-card" id="student-table">${renderRawTable(["MATRICULE", "ÉTUDIANT", "FILIÈRE", "DÉPARTEMENT", "ANNÉE", "GROUPES", "ACTIONS"], rows, "Aucun étudiant inscrit.")}</div><input id="import-file" type="file" accept=".csv,.xlsx,.xls" hidden>`;
   pageContent.querySelector("#import-students").addEventListener("click", () => pageContent.querySelector("#import-file").click());
   pageContent.querySelector("#import-file").addEventListener("change", handleImportFile);
   pageContent.querySelector("#download-template").addEventListener("click", downloadImportTemplate);
@@ -785,6 +785,7 @@ async function handleImportFile(event) {
   try {
     if (!/\.(csv|xlsx|xls)$/i.test(file.name)) throw new Error("Format non pris en charge. Sélectionnez un fichier CSV ou Excel.");
     let rows;
+    let sourceLabel = `Fichier « ${file.name} »`;
     if (/\.(xlsx|xls)$/i.test(file.name)) {
       if (!window.XLSX) {
         try {
@@ -795,11 +796,13 @@ async function handleImportFile(event) {
       }
       const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array" });
       if (!workbook.SheetNames.length) throw new Error("Le classeur Excel ne contient aucune feuille.");
-      rows = window.XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: "", raw: false, blankrows: false });
+      const sheetName = workbook.SheetNames[0];
+      sourceLabel = `Feuille « ${sheetName} » du fichier « ${file.name} »`;
+      rows = window.XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: "", raw: false, blankrows: false });
     } else {
       rows = parseCsv(await file.text());
     }
-    const result = importStudentRows(rows);
+    const result = importStudentRows(rows, sourceLabel);
     if (!result.imported) {
       showImportFeedback(result);
       return;
@@ -869,11 +872,29 @@ function normalizeImportValue(value) {
   return String(value ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLocaleLowerCase("fr");
 }
 
-function importStudentRows(rows) {
+function importStudentRows(rows, sourceLabel = "") {
   const students = [];
   const errors = [];
   if (!Array.isArray(rows) || rows.length === 0) {
-    return { students, imported: 0, skipped: 0, errors: ["aucune ligne de données trouvée"], errorCount: 1 };
+    return { students, imported: 0, skipped: 0, errors: ["aucune ligne de données trouvée"], errorCount: 1, sourceLabel };
+  }
+  const availableHeaders = new Set();
+  rows.forEach(source => {
+    if (!source || typeof source !== "object" || Array.isArray(source)) return;
+    Object.entries(source).forEach(([key]) => availableHeaders.add(normalizeHeader(key)));
+  });
+  const requiredHeaders = [
+    { label: "matricule", aliases: ["matricule", "numeroetudiant", "numero", "codeetudiant"] },
+    { label: "nom", aliases: ["nom", "lastname"] },
+    { label: "prenom", aliases: ["prenom", "firstname"] },
+    { label: "filiere", aliases: ["filiere", "formation"] }
+  ];
+  const missingHeaders = requiredHeaders.filter(header =>
+    !header.aliases.some(alias => availableHeaders.has(normalizeHeader(alias)))
+  ).map(header => header.label);
+  if (missingHeaders.length) {
+    const message = `colonne${missingHeaders.length === 1 ? "" : "s"} obligatoire${missingHeaders.length === 1 ? "" : "s"} manquante${missingHeaders.length === 1 ? "" : "s"} : ${missingHeaders.join(", ")}`;
+    return { students, imported: 0, skipped: 0, missingHeaders, errors: [message], errorCount: 1, sourceLabel };
   }
   const matricules = new Set(data.students.map(student => normalizeImportValue(student.matricule)));
   rows.forEach((source, index) => {
@@ -935,7 +956,7 @@ function importStudentRows(rows) {
       year: year.replace("/", "-")
     });
   });
-  return { students, imported: students.length, skipped: errors.length, errors, errorCount: errors.length };
+  return { students, imported: students.length, skipped: errors.length, errors, errorCount: errors.length, sourceLabel };
 }
 
 function showImportFeedback(result) {
@@ -946,7 +967,7 @@ function showImportFeedback(result) {
     : "Aucun étudiant valide à importer.";
   const shownErrors = result.errors.slice(0, 10);
   feedback.hidden = false;
-  feedback.innerHTML = `<strong>${esc(summary)}</strong>${result.skipped ? `<p>${result.skipped} ligne${result.skipped === 1 ? "" : "s"} ignorée${result.skipped === 1 ? "" : "s"} :</p>` : ""}${shownErrors.length ? `<ul>${shownErrors.map(error => `<li>${esc(error)}</li>`).join("")}</ul>` : ""}${result.errorCount > shownErrors.length ? `<p>… et ${result.errorCount - shownErrors.length} autre${result.errorCount - shownErrors.length === 1 ? "" : "s"} erreur${result.errorCount - shownErrors.length === 1 ? "" : "s"}.</p>` : ""}<p>Le département est déterminé par la filière de chaque étudiant.</p>`;
+  feedback.innerHTML = `${result.sourceLabel ? `<p><strong>Analyse :</strong> ${esc(result.sourceLabel)}</p>` : ""}<strong>${esc(summary)}</strong>${result.missingHeaders?.length ? `<p>Colonnes obligatoires manquantes : ${result.missingHeaders.map(header => esc(header)).join(", ")}.</p>` : ""}${result.skipped ? `<p>${result.skipped} ligne${result.skipped === 1 ? "" : "s"} ignorée${result.skipped === 1 ? "" : "s"} :</p>` : ""}${shownErrors.length ? `<ul>${shownErrors.map(error => `<li>${esc(error)}</li>`).join("")}</ul>` : ""}${result.errorCount > shownErrors.length ? `<p>… et ${result.errorCount - shownErrors.length} autre${result.errorCount - shownErrors.length === 1 ? "" : "s"} erreur${result.errorCount - shownErrors.length === 1 ? "" : "s"}.</p>` : ""}<p>Obligatoires : matricule, nom, prénom, filière. Facultatives : département, année universitaire.</p>`;
 }
 
 function exportReport() {
